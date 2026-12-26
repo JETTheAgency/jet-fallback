@@ -1,6 +1,7 @@
 # CLAUDE.md
 
 Full JET brain and standing rules: `https://github.com/JETTheAgency/jet-claude-central`.
+"Chief" (short for Chief of Staff) means Jay's main Claude chat, the Claude Duet main channel.
 
 ## HARD RULES, NEVER BREAK THESE
 
