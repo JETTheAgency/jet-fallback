@@ -88,8 +88,8 @@ tablet notes to readable PDFs and copies them into the `_JET Notes` folder in Go
   unhealthy on purpose: a check that cannot run is never a silent pass.
 - **Why 12 hours and not 24:** `ntfy.sh` keeps messages for about 12 hours, so a longer window
   would read an expired cache as healthy.
-- **Alerts:** one email per incident via Resend, sent once on the down transition, repeated
-  hourly while unresolved, once on recovery. The repair steps are selected by the reported
+- **Alerts:** one email per incident via Resend, sent once on the down transition and once on
+  recovery, with no reminders (Jay, 2026-12-27). The repair steps are selected by the reported
   reason (`login_expired`, `render_failed`, `upload_failed`, `crash`, plus `silent` and
   `cannot evaluate`), so a healthy subsystem is never blamed.
 - **Why it lives here and not on homedrums:** the failures it catches are that machine being

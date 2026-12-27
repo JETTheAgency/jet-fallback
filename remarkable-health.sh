@@ -25,8 +25,10 @@
 # longer window would read an expired cache as healthy.
 #
 # Alerts are EMAIL via Resend with numbered repair steps matched to the actual
-# cause, per the JET alert standard. Sent once on the down transition, repeated
-# hourly while still down, once on recovery.
+# cause, per the JET alert standard. Sent once on the down transition and once on
+# recovery, with no reminder in between. Jay, 2026-12-27, after 87 days of daily
+# copies of one expired sign-in: "stop the remarkable email alert". The repair is
+# tracked as loop L419 in the brain repo, not by email.
 set -uo pipefail
 
 NTFY_BASE="${NTFY_BASE:-https://ntfy.sh}"
@@ -34,10 +36,6 @@ NTFY_TITLE="${NTFY_TITLE:-jet-remarkable-pdf}"
 ALERT_TO="${ALERT_EMAIL_TO:-j@jet.events}"
 ALERT_FROM="${ALERT_EMAIL_FROM:-JET Automation Watchdog <alerts@jet.events>}"
 STATE_FILE="${STATE_FILE:-remarkable-health-state.json}"
-# One incident is one email plus a daily reminder, not one every hour. The
-# 2026-09-09 login_expired outage sent four emails in twelve hours and Jay
-# still missed it, so volume was never the thing that was missing.
-REMIND_SECS="${REMIND_SECS:-86400}"
 SILENT_SECS="${SILENT_SECS:-43200}"
 
 # topic_override lets a manual run prove a condition against a throwaway topic
@@ -286,34 +284,20 @@ STEPS
 
 done_when_for_cause() {
   case "$1" in
-    login_expired)   echo 'A new PDF appears in the `_JET Notes` folder in Google Drive within about 2 hours, and no further RED email arrives.' ;;
+    login_expired)   echo 'A new PDF appears in the `_JET Notes` folder in Google Drive within about 2 hours, and a GREEN recovered email arrives.' ;;
     render_failed)   echo "One notebook exports to a PDF you can open and read, and the next runner status says ok." ;;
     upload_failed)   echo 'The PDFs already sitting on homedrums appear in the `_JET Notes` folder in Google Drive, and the next status says ok.' ;;
-    crash|silent)    echo "A fresh status reaches the watchdog within 2 hours and no further RED email arrives." ;;
+    crash|silent)    echo "A fresh status reaches the watchdog within 2 hours and a GREEN recovered email arrives." ;;
     cannot_evaluate) echo 'The next run of this watchdog reports healthy instead of unreadable. Runs are listed at `https://github.com/jta333/jet-fallback/actions/workflows/remarkable-health.yml`' ;;
   esac
 }
 
 if [ -n "$cause" ]; then
   echo "unhealthy: cause=${cause}"
-  should_send="no"
   if [ "$prev" != "down" ]; then
     since=$now
     last_alert=$now
-    should_send="first"
-  elif [ $((now - last_alert)) -ge "$REMIND_SECS" ]; then
-    last_alert=$now
-    should_send="reminder"
-  fi
-
-  mins=$(( (now - since) / 60 ))
-
-  if [ "$should_send" != "no" ]; then
-    if [ "$should_send" = "reminder" ]; then
-      subject="RED: ${headline}, still unresolved after ~${mins} min (measured ${measured_at})"
-    else
-      subject="RED: ${headline} (measured ${measured_at})"
-    fi
+    subject="RED: ${headline} (measured ${measured_at})"
 
     read -r -d '' body <<EOF || true
 WHAT HAPPENED
@@ -336,9 +320,14 @@ Watchdog runs: \`https://github.com/jta333/jet-fallback/actions/workflows/remark
 
 If this is wrong or already fixed, reply and it gets tuned.
 EOF
-    send_email "$subject" "$body" || true
+    if ! send_email "$subject" "$body"; then
+      # The only email for this incident did not go out. Leave the saved state
+      # alone so the next run, 15 minutes from now, tries again.
+      echo "check complete, cause=${cause}, email not sent, will retry"
+      exit 0
+    fi
   else
-    echo "Still down, next reminder in $(( (REMIND_SECS - (now - last_alert)) / 60 )) min."
+    echo "Still down for ~$(( (now - since) / 60 )) min. Already emailed once, no reminder."
   fi
 
   jq -n --argjson la "$last_alert" --argjson si "$since" --arg c "$cause" \
