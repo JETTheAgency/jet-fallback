@@ -7,7 +7,7 @@ JET's outage kit, built after the 2026-08-13 hosting.com outage (loop L191 in
    JET The Agency, phone, email, Jay. It exists so a hosting outage never again means
    a dead screen for a customer.
 2. **The uptime monitor** (`.github/workflows/uptime.yml` + `check.sh`). GitHub Actions
-   checks all JET sites and apps about every 5 minutes and pushes to ntfy (Jay's phone)
+   checks all JET sites and apps about every 5 minutes and emails Jay
    on the down transition, hourly while down, and once on recovery. DOWN = timeout or
    HTTP 5xx; a 4xx (bot challenge, auth wall) counts as UP because the server answered.
 3. **The DNS failover switch** (`scripts/failover.ps1`). One command points
