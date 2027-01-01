@@ -32,7 +32,8 @@ jobs:
 
       - name: Check all sites
         env:
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
           EXTRA_URL: ${{ github.event.inputs.extra_url }}
         run: bash check.sh
 

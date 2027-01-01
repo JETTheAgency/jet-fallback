@@ -2,7 +2,8 @@
 # JET uptime check. Runs on a GitHub Actions schedule (see .github/workflows/uptime.yml).
 # DOWN means: connection failure/timeout, or HTTP 5xx after retries. 4xx counts as UP,
 # because a Cloudflare bot challenge or an auth wall proves the site is reachable.
-# Alerts go to ntfy (Jay's phone): once on the down transition, a reminder every hour
+# Alerts are EMAIL via Resend (Jay, 2026-12-31: phone pushes are for emergencies only): once
+# on the down transition, a reminder every hour
 # while still down, and once on recovery.
 set -uo pipefail
 
@@ -205,26 +206,58 @@ done
 
 printf '%s' "$new_state" > state.json
 
-if [ -z "${NTFY_TOPIC:-}" ]; then
-  echo "NTFY_TOPIC secret not set; skipping alerts."
-  exit 0
-fi
+# Email via Resend, same shape as make-health.sh. A failed send exits 1 so the red run makes
+# GitHub email Jay: an outage alert must never vanish quietly.
+send_email() {
+  if [ -z "${RESEND_API_KEY:-}" ]; then
+    echo "RESEND_API_KEY not set; would have sent:"; echo "SUBJECT: $1"; printf '%s\n' "$2"
+    return 1
+  fi
+  local payload out hcode
+  payload=$(jq -n --arg from "${ALERT_EMAIL_FROM:-JET Automation Watchdog <alerts@jet.events>}" \
+                  --arg to "${ALERT_EMAIL_TO:-j@jet.events}" --arg subject "$1" --arg text "$2" \
+                  '{from: $from, to: [$to], subject: $subject, text: $text}')
+  out=$(curl -sS --max-time 20 -X POST "https://api.resend.com/emails" \
+        -H "Authorization: Bearer ${RESEND_API_KEY}" -H "Content-Type: application/json" \
+        -d "$payload" -w '\n%{http_code}' 2>/dev/null || true)
+  hcode=$(printf '%s' "$out" | tail -n 1)
+  [ "$hcode" = "200" ] && { echo "Alert email sent: $1"; return 0; }
+  echo "WARNING: alert email failed to send (HTTP ${hcode}): $(printf '%s' "$out" | sed '$d')"
+  return 1
+}
+
+rc=0
+measured_at=$(date -u "+%Y-%m-%d %H:%M")
 
 if [ -n "$down_lines" ]; then
-  curl -sS --max-time 15 \
-    -H "Title: JET site DOWN" \
-    -H "Priority: urgent" \
-    -H "Tags: rotating_light" \
-    -d "$down_lines" \
-    "https://ntfy.sh/${NTFY_TOPIC}" > /dev/null || echo "WARNING: ntfy down-alert failed to send"
+  first=$(printf '%s' "$down_lines" | head -n 1)
+  count=$(printf '%s' "$down_lines" | grep -c .)
+  subject="RED: ${first}"
+  [ "$count" -gt 1 ] && subject="RED: ${count} JET sites down"
+  send_email "$subject" "WHAT HAPPENED
+${down_lines}Checked 3 times, 10 seconds apart, at ${measured_at} UTC. Down means no answer or a server error.
+
+WHY IT MATTERS
+Clients or the team cannot use what is listed above. A name with no web address is a safety
+check that has stopped reporting, not a site.
+
+FIX IT
+1. Open the address above on your phone with Wi-Fi off. If it loads, wait for the recovery email.
+2. If it does not load, open Claude Code in the repo jet-fallback and paste:
+   A JET site check failed. ${first}. Find the host, read its status and logs, and tell me the fix.
+3. If jettheagency.com itself is down for more than 15 minutes, use the backup page: the steps are
+   in https://github.com/JETTheAgency/jet-fallback/blob/main/README.md
+
+DONE WHEN
+You get a GREEN email for the same address. Until then this repeats every hour." || rc=1
 fi
 
 if [ -n "$up_lines" ]; then
-  curl -sS --max-time 15 \
-    -H "Title: JET site recovered" \
-    -H "Tags: white_check_mark" \
-    -d "$up_lines" \
-    "https://ntfy.sh/${NTFY_TOPIC}" > /dev/null || echo "WARNING: ntfy recovery alert failed to send"
+  send_email "GREEN: JET site back up" "WHAT HAPPENED
+${up_lines}Measured at ${measured_at} UTC.
+
+FIX IT
+Nothing to do." || rc=1
 fi
 
-exit 0
+exit $rc
