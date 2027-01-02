@@ -3,15 +3,16 @@
 JET's outage kit, built after the 2026-08-13 hosting.com outage (loop L191 in
 `jet-claude-central`). Three things live here:
 
-1. **The emergency fallback page** (`index.html`), deployed on Vercel. One static page:
+1. **The emergency fallback page** (`index.html`), served by a Cloudflare Worker
+   (`cloudflare/worker.js`), with a second copy at `https://jet-fallback.vercel.app`. One static page:
    JET The Agency, phone, email, Jay. It exists so a hosting outage never again means
    a dead screen for a customer.
 2. **The uptime monitor** (`.github/workflows/uptime.yml` + `check.sh`). GitHub Actions
    checks all JET sites and apps about every 5 minutes and emails Jay
    on the down transition, hourly while down, and once on recovery. DOWN = timeout or
    HTTP 5xx; a 4xx (bot challenge, auth wall) counts as UP because the server answered.
-3. **The DNS failover switch** (`scripts/failover.ps1`). One command points
-   `jettheagency.com` or `jet.furniture` at the fallback page; one command restores.
+3. **The switch** (`scripts/failover.ps1`). One command makes Cloudflare answer
+   `jettheagency.com` or `jet.furniture` with the page; one command restores. DNS never changes.
 
 ## Runbook: a WP site is down
 
@@ -27,9 +28,14 @@ When hosting recovers, restore:
 powershell -File scripts/failover.ps1 -Domain jettheagency.com -Mode off
 ```
 
-Same for `jet.furniture`. Add `-DryRun` to preview. Requires the Cloudflare token at
-`%USERPROFILE%\.claude\secrets\cloudflare-jet-dns-token.txt` (Zone Read + DNS Edit on
-both zones).
+Same for `jet.furniture`. Add `-DryRun` to preview, or use `-Mode status` and `-Mode test`
+(test answers only on `/outage-page-test`). Requires the Cloudflare token at
+`%USERPROFILE%\.claude\secrets\cloudflare-jet-dns-token.txt` (Zone Read, DNS Read, Workers
+Routes Edit on both zones). After changing the page, upload it with `scripts/deploy-page.sh`
+(also needs Workers Scripts Edit on the account).
+
+While the page is up it answers 503, so the monitor keeps reporting the site as down. That is
+correct: the real site is. `/wp-admin` and the other WordPress paths still reach the server.
 
 Full teaching-format documentation of every piece: `jet-claude-central`
 `docs/guides/2026-08-14-outage-fallback-and-monitoring.md`.
