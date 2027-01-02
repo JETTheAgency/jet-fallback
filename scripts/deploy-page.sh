@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Upload the emergency page to Cloudflare. Visitors see nothing until failover.ps1 turns it on.
-# Run after changing index.html, logo.svg, puppy.jpg or cloudflare/worker.js.
+# Run after changing index.html, exhibits.html, an image or cloudflare/worker.js.
 # Laptop: set CF_TOKEN from the key file first. Cloud session: the network adds the key itself.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -13,4 +13,6 @@ curl -sS -m 60 -X PUT -H "$auth" "$api/accounts/$account/workers/scripts/jet-out
   -F './index.html=@index.html;filename=./index.html;type=text/plain' \
   -F './logo.svg=@logo.svg;filename=./logo.svg;type=text/plain' \
   -F './puppy.jpg=@puppy.jpg;filename=./puppy.jpg;type=application/octet-stream' \
+  -F './exhibits.html=@exhibits.html;filename=./exhibits.html;type=text/plain' \
+  -F './exhibits-logo.png=@exhibits-logo.png;filename=./exhibits-logo.png;type=application/octet-stream' \
   | grep -oE '"success": ?(true|false)|"message": ?"[^"]*"'
