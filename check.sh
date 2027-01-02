@@ -11,6 +11,8 @@ SITES=(
   "https://jettheagency.com"
   "https://jet.furniture"
   "https://jetexhibits.com"
+  # Also /booths: it reads from Sanity, so it can fail while the home page is fine.
+  "https://jetexhibits.com/booths"
   "https://jet-crm-sepia.vercel.app"
   "https://sonar.jet.events"
   "https://jet-ops-hub.vercel.app"
