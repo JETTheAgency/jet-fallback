@@ -13,8 +13,8 @@ JET's outage kit, built after the 2026-08-13 hosting.com outage (loop L191 in
    HTTP 5xx; a 4xx (bot challenge, auth wall) counts as UP because the server answered.
 3. **The switch** (`scripts/failover.ps1`). One command makes Cloudflare answer
    `jettheagency.com` or `jet.furniture` with the page; one command restores. DNS never changes.
-   `scripts/failover.sh` is the same switch for cloud sessions. `jetexhibits.com` is built in but
-   NOT live yet: it works once that site's DNS is on Cloudflare (see below).
+   `scripts/failover.sh` is the same switch for cloud sessions. `jetexhibits.com` works too, a little
+   differently (see below). All three were tested live on 2027-01-01.
 
 ## Runbook: a WP site is down
 
@@ -42,7 +42,7 @@ correct: the real site is. `/wp-admin` and the other WordPress paths still reach
 ### jetexhibits.com is different
 
 It runs on Vercel, and its two names stay "DNS only" (grey cloud) so visitors normally go straight
-there. `on` adds the page's routes, then turns the cloud orange. `off` removes the routes, then turns
+there. It has its own page, `exhibits.html`. `on` adds the page's routes, then turns the cloud orange. `off` removes the routes, then turns
 it grey again. Visitors move within a minute or two, not seconds. A bad deploy is the likelier cause:
 roll back in Vercel first, and use the page when that does not fix it. The key also needs DNS Edit here.
 
