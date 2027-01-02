@@ -7,8 +7,11 @@
 #   TEST   : .\failover.ps1 -Domain jettheagency.com -Mode test   (only https://<domain>/outage-page-test)
 #   Add -DryRun to see what would happen without changing anything. "off" also ends a test.
 #
-# How: "on" adds two Cloudflare Worker routes (<domain>/* and www.<domain>/*) to the worker
+# How: "on" adds Cloudflare Worker routes for <domain> and www.<domain> to the worker
 # "jet-outage-page", uploaded by deploy-page.sh. "off" removes only routes to that worker.
+# The patterns start with https:// and http:// on purpose. Cloudflare prefers them over the same
+# pattern without a scheme (proven 2027-01-01), so the page wins over the security-headers worker
+# "holy-pine-794f" on jettheagency.com without touching its routes.
 #
 # Until 2027-01-01 this moved DNS to Vercel. The first live test failed: Vercel can only issue a
 # certificate after the domain points at it, and had not after 6 minutes.
@@ -73,13 +76,15 @@ foreach ($n in @($Domain, "www.$Domain")) {
     }
 }
 
-if ($Mode -eq "test") { $want = @("$Domain/outage-page-test*") } else { $want = @("$Domain/*", "www.$Domain/*") }
+if ($Mode -eq "test") { $want = @("https://$Domain/outage-page-test*") }
+else { $want = @("https://$Domain/*", "https://www.$Domain/*", "http://$Domain/*", "http://www.$Domain/*") }
+
+# Look for clashes before changing anything, so the switch is never left half on.
+foreach ($r in $routes) {
+    if ($want -contains $r.pattern -and $r.script -ne $Worker) { throw "$($r.pattern) is already used by worker '$($r.script)'. Nothing was changed." }
+}
 foreach ($p in $want) {
-    $existing = @($routes | Where-Object { $_.pattern -eq $p })
-    if ($existing.Count -gt 0) {
-        if ($existing[0].script -eq $Worker) { Write-Host "Already on: $p"; continue }
-        throw "$p is already used by worker '$($existing[0].script)'. Not touching it."
-    }
+    if (@($routes | Where-Object { $_.pattern -eq $p }).Count -gt 0) { Write-Host "Already on: $p"; continue }
     if ($DryRun) { Write-Host "[DryRun] Would add $p"; continue }
     Invoke-CF POST "/zones/$zoneId/workers/routes" @{ pattern = $p; script = $Worker } | Out-Null
     Write-Host "Added $p"
